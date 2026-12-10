@@ -105,14 +105,15 @@ class CawToolKit(
         )
     )
     async def read_code_components(self, component_ids: list[str]) -> str:
+        from codewiki.src.be.agent_tools.str_replace_editor import screen_repo_text
+
         results = []
         for cid in component_ids:
             if cid not in self._deps.components:
                 results.append(f"# Component {cid} not found")
             else:
-                results.append(
-                    f"# Component {cid}:\n{self._deps.components[cid].source_code.strip()}\n\n"
-                )
+                source = screen_repo_text(self._deps.components[cid].source_code or "")
+                results.append(f"# Component {cid}:\n{source.strip()}\n\n")
         return "\n".join(results)
 
     # ------------------------------------------------------------------
@@ -188,7 +189,9 @@ class CawToolKit(
         view_range = _coerce_json_arg(view_range)
         insert_line = _coerce_json_arg(insert_line)
 
-        edit_tool = EditTool(self._deps.registry, self._deps.absolute_docs_path)
+        edit_tool = EditTool(
+            self._deps.registry, self._deps.absolute_docs_path, screen_reads=working_dir == "repo"
+        )
 
         base_dir = (
             self._deps.absolute_docs_path

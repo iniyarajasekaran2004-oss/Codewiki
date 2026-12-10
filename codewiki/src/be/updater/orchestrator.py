@@ -16,6 +16,7 @@ from codewiki.src.be.cluster_batch_cache import (
 from codewiki.src.be.cluster_modules import cluster_modules, get_clustering_input_token_count
 from codewiki.src.be.module_scope import get_module_token_count
 from codewiki.src.be.dependency_analyzer.models.core import Node
+from codewiki.src.be.dependency_analyzer.utils.ingestion_gate import IngestionGate
 from codewiki.src.be.updater import pages as P
 from codewiki.src.be.updater import tree as T
 from codewiki.src.be.updater.change_report import (
@@ -246,6 +247,9 @@ class IncrementalUpdater:
         self, old_graph_path: str | None, new_graph: dict[str, Node], leaf_nodes: list[str]
     ) -> UpdateRecord:
         rec = self.record
+        # The saved previous graph is screened on load; screen the new one the same way so the
+        # diff compares like with like. Engine failures propagate (fail closed).
+        IngestionGate.default().screen_components(new_graph)
         # ---- Step 0: load what the previous build left behind
         try:
             if not old_graph_path or not os.path.exists(old_graph_path):

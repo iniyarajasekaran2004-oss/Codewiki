@@ -12,6 +12,7 @@ from codewiki.src.be.dependency_analyzer.topo_sort import (
     build_graph_from_components,
     get_leaf_nodes,
 )
+from codewiki.src.be.prompt_screening import screen_json_strings
 from codewiki.src.config import Config
 from codewiki.src.utils import file_manager
 
@@ -57,6 +58,7 @@ class DependencyGraphBuilder:
             exclude_patterns=exclude_patterns,
             use_gitignore=self.config.use_gitignore,
             artifact_options=artifact_options,
+            sensitivity_config=self.config,
         )
 
         filtered_folders = None
@@ -79,7 +81,7 @@ class DependencyGraphBuilder:
         if artifact_options.enabled:
             if parser.artifact_index is not None:
                 file_manager.save_json(
-                    parser.artifact_index,
+                    screen_json_strings(parser.artifact_index),
                     os.path.join(self.config.output_dir, "artifact_index.json"),
                 )
             n_artifacts = sum(1 for c in components.values() if c.component_type == "artifact")

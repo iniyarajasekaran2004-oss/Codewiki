@@ -18,6 +18,7 @@ from pydantic import BeforeValidator
 from pydantic_ai import RunContext, Tool
 
 from ..utils import validate_and_repair_mermaid_diagrams, validate_mermaid_diagrams
+from codewiki.src.be.dependency_analyzer.utils.ingestion_gate import IngestionGate, placeholder
 from .deps import CodeWikiDeps
 
 # Configure logging and monitoring
@@ -409,6 +410,15 @@ class WindowExpander:
         return new_start, new_stop
 
 
+def screen_repo_text(content: str) -> str:
+    """Screen repository-derived text with the Sensitivity Engine; any failure withholds it."""
+    try:
+        return IngestionGate.default().screen_text(content).text
+    except Exception as exc:  # noqa: BLE001 — withhold rather than pass unscreened content
+        logger.error("Repository read screening failed (%s); content withheld", type(exc).__name__)
+        return placeholder("detection")
+
+
 class EditTool:
     """
     An filesystem editor tool that allows the agent to view, create, and edit files.
@@ -417,12 +427,13 @@ class EditTool:
 
     name = "str_replace_editor"
 
-    def __init__(self, REGISTRY, absolute_docs_path=None):
+    def __init__(self, REGISTRY, absolute_docs_path=None, screen_reads: bool = False):
         super().__init__()
         self._encoding = None
         self.REGISTRY = REGISTRY
         self.logs = []
         self.did_write = False
+        self.screen_reads = screen_reads
         self.absolute_docs_path = Path(absolute_docs_path) if absolute_docs_path else None
 
     def _get_display_path(self, path: Path) -> str:
@@ -573,11 +584,15 @@ class EditTool:
 
             if not stderr:
                 stdout = stdout.replace(str(path), self._get_display_path(path))
+                if self.screen_reads:
+                    stdout = self._screen_listing(stdout)
                 stdout = f"Here's the files and directories up to 2 levels deep in {self._get_display_path(path)}, excluding hidden items (except .github):\n{stdout}\n"
                 self.logs.append(stdout)
             return
 
         file_content = self.read_file(path)
+        if file_content is not None and self.screen_reads:
+            file_content = self._screen_repo_content(file_content)
         if view_range:
             if len(view_range) != 2 or not all(isinstance(i, int) for i in view_range):
                 self.logs.append("Invalid `view_range`. It should be a list of two integers.")
@@ -637,6 +652,21 @@ class EditTool:
         self.logs.append(
             self._make_output(file_content, self._get_display_path(path), init_line=init_line)
         )
+
+    def _screen_repo_content(self, content: str) -> str:
+        """Run repository file content through the Sensitivity Engine; fail closed."""
+        return screen_repo_text(content)
+
+    def _screen_listing(self, listing: str) -> str:
+        """Screen directory-listing entries: REDACT sensitive parts, BLOCK unsafe entries."""
+        try:
+            gate = IngestionGate.default()
+            if gate.screen_text(listing).decision == "ALLOW":
+                return listing
+            return "\n".join(gate.screen_text(line).text for line in listing.split("\n"))
+        except Exception as exc:  # noqa: BLE001 — withhold the whole listing rather than pass it unscreened
+            logger.error("Directory listing screening failed (%s); listing withheld", type(exc).__name__)
+            return placeholder("detection")
 
     def str_replace(self, path: Path, old_str: str, new_str: str | None):
         """Implement the str_replace command, which replaces old_str with new_str in the file content"""
@@ -913,7 +943,7 @@ async def str_replace_editor(
     if path is None:
         path = file
 
-    tool = EditTool(ctx.deps.registry, ctx.deps.absolute_docs_path)
+    tool = EditTool(ctx.deps.registry, ctx.deps.absolute_docs_path, screen_reads=working_dir == "repo")
     # Absolute paths would resolve *outside* the chosen working dir
     # (``Path(base) / "/abs"`` == ``/abs``); force relative paths like the caw path does.
     if os.path.isabs(path):

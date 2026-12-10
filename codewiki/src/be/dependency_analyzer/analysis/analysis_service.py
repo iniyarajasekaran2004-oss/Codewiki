@@ -21,6 +21,7 @@ from codewiki.src.be.dependency_analyzer.analysis.repo_analyzer import RepoAnaly
 from codewiki.src.be.dependency_analyzer.models.analysis import AnalysisResult
 from codewiki.src.be.dependency_analyzer.models.core import Repository
 from codewiki.src.be.dependency_analyzer.utils.file_selection import is_skipped_source_file
+from codewiki.src.be.dependency_analyzer.utils.ingestion_gate import IngestionGate
 from codewiki.src.be.dependency_analyzer.utils.security import assert_safe_path, safe_open_text
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -88,6 +89,7 @@ class AnalysisService:
 
             # Analyze files
             result = self.call_graph_analyzer.analyze_code_files(code_files, repo_path)
+            IngestionGate.default().screen_records(result.get("functions", []))
 
             return {
                 "nodes": result.get("functions", {}),
@@ -146,6 +148,8 @@ class AnalysisService:
             )
 
             readme_content = self._read_readme_file(temp_dir)
+            if readme_content:
+                readme_content = IngestionGate.default().screen_text(readme_content).text
 
             analysis_result = AnalysisResult(
                 repository=Repository(
@@ -297,6 +301,7 @@ class AnalysisService:
         file_tree: dict[str, Any],
         repo_dir: str,
         artifact_options: "ArtifactOptions | None" = None,
+        sensitivity_config: Any = None,
     ) -> dict[str, Any]:
         """
         Perform multi-language call graph analysis.
@@ -339,6 +344,9 @@ class AnalysisService:
             )
             result["artifact_index"] = artifacts.index
             result["call_graph"]["artifact_nodes"] = len(artifacts.nodes)
+
+        # Every symbol and artifact is screened before it leaves the analyzers.
+        IngestionGate.default(sensitivity_config).screen_records(result.get("functions", []))
 
         return result
 

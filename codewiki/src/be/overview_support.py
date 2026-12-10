@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import tempfile
 
+from codewiki.src.be.prompt_screening import screen_for_prompt
 from codewiki.src.be.prompt_template import MAX_USER_PROMPT_CHARS
 from codewiki.src.be.utils import count_tokens, enc
 
@@ -148,7 +149,7 @@ def bounded_overview_prompt(
             + _clip(previous, PREVIOUS_DRAFT_TOKENS)
             + "\n</PREVIOUS_DRAFT>"
         )
-    labels = {name: f"\n<CHILD_DOCUMENTATION name={name!r}>\n" for name in children}
+    labels = {name: f"\n<CHILD_DOCUMENTATION name={screen_for_prompt(name)!r}>\n" for name in children}
 
     def render(allocations: dict[str, int]) -> str:
         return (

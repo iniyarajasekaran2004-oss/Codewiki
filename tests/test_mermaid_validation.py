@@ -174,6 +174,7 @@ def test_disabled_or_timed_out_validation_is_unavailable(monkeypatch, disabled):
         return None
 
     monkeypatch.setattr(utils, "_try_pythonmonkey_parse", no_local)
+    monkeypatch.setattr(utils, "_REMOTE_MERMAID_ENABLED", True)
     monkeypatch.setattr(utils, "_MERMAID_PY_BROKEN", disabled)
     calls = []
 
@@ -247,6 +248,7 @@ def test_local_parser_success_error_and_fallback(monkeypatch, local):
         return local
 
     monkeypatch.setattr(utils, "_try_pythonmonkey_parse", parse)
+    monkeypatch.setattr(utils, "_REMOTE_MERMAID_ENABLED", True)
     monkeypatch.setattr(utils, "_MERMAID_PY_BROKEN", False)
     calls = []
 
@@ -269,6 +271,7 @@ def test_missing_dependency_and_legacy_warning(monkeypatch):
 
     monkeypatch.setattr(utils, "_try_pythonmonkey_parse", no_local)
     monkeypatch.setattr(utils, "_parse_via_mermaid_py", missing)
+    monkeypatch.setattr(utils, "_REMOTE_MERMAID_ENABLED", True)
     monkeypatch.setattr(utils, "_MERMAID_PY_BROKEN", False)
     result = asyncio.run(utils.validate_single_diagram(FIXED, 1, 1))
     assert "validation unavailable" in result and "not installed" in result

@@ -31,7 +31,7 @@ from caw import ToolGroup
 
 from codewiki.src.be.agent_tools.deps import CodeWikiDeps
 from codewiki.src.be.agent_tools.doc_guard import DocumentationWriteError, doc_written
-from codewiki.src.be.backend import AgentReply, LLMBackend
+from codewiki.src.be.backend import AgentReply, LLMBackend, ensure_subscription_backend_allowed
 from codewiki.src.be.module_scope import (
     can_split_module,
     complete_file_candidates,
@@ -216,6 +216,7 @@ class CawBackend(LLMBackend):
     """Routes LLM operations through the claude / codex CLI subscription."""
 
     def __init__(self, config: Config) -> None:
+        ensure_subscription_backend_allowed(config.provider)
         self._config = config
         self._caw_provider = _resolve_caw_provider(config.provider)
         # main_model is passed straight through; empty string → caw default.
@@ -255,6 +256,7 @@ class CawBackend(LLMBackend):
         model: str | None = None,
         system_prompt: str | None = None,
     ) -> str:
+        ensure_subscription_backend_allowed(self._config.provider)
         # Blocks the calling thread for the lifetime of the claude/codex
         # subprocess.  Callers running this from an async context (e.g. the
         # documentation_generator) accept this — there is no concurrent work
@@ -296,6 +298,7 @@ class CawBackend(LLMBackend):
     def _run_update_agent_sync(
         self, system_prompt: str, user_prompt: str, deps: CodeWikiDeps
     ) -> AgentReply:
+        ensure_subscription_backend_allowed(self._config.provider)
         from codewiki.src.be.caw_toolkit import CawToolKit  # local import to avoid cycles
 
         toolkit = CawToolKit(deps=deps, backend=self, allow_subagent=False)
@@ -381,6 +384,7 @@ class CawBackend(LLMBackend):
         # recursion.  Reloading from disk only works at the top level — by the
         # time a sub-agent runs, the parent has staged new branches in memory
         # but has not yet saved (save happens after agent.completion returns).
+        ensure_subscription_backend_allowed(self._config.provider)
         from codewiki.src.be.caw_toolkit import CawToolKit  # local import to avoid cycles
 
         config = self._config

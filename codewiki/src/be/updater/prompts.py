@@ -12,6 +12,7 @@ from typing import Any
 
 from codewiki.src.be.dependency_analyzer.models.core import Node
 from codewiki.src.be.mermaid_support import MERMAID_GUIDELINES
+from codewiki.src.be.prompt_screening import screen_for_prompt
 from codewiki.src.be.prompt_template import _fence_language, _format_module_tree_str
 from codewiki.src.be.updater.change_report import LeafReport
 from codewiki.src.be.updater.graph_diff import GraphDiff, documented_source
@@ -255,7 +256,7 @@ def render_report(report: LeafReport, diff: GraphDiff) -> str:
     if tree_lines:
         parts.append("## TREE — structural changes")
         parts += tree_lines
-    return (
+    return screen_for_prompt(
         "\n".join(parts)
         if parts
         else "(no direct changes; this leaf is active for structural reasons)"
@@ -271,7 +272,7 @@ def render_write_set(roles: dict[str, list[str]], page_paths: dict[str, str] | N
     lines = []
     for page, rs in roles.items():
         lines.append(f"- {page_paths.get(page, f'{page}.md')}  ({', '.join(rs)})")
-    return "\n".join(lines) if lines else "(empty)"
+    return screen_for_prompt("\n".join(lines)) if lines else "(empty)"
 
 
 def render_leaf_components(
@@ -291,6 +292,7 @@ def render_leaf_components(
         lines.append(
             f"- {cid}  [{node.component_type}] ({sig}) lines {node.start_line}-{node.end_line}"
         )
+    lines = [screen_for_prompt("\n".join(lines))]
     budget = max_code_chars
     shown = 0
     for cid in component_ids:
@@ -299,13 +301,13 @@ def render_leaf_components(
             continue
         code = documented_source(node)
         if budget <= 0:
-            lines.append(f"\n(code of {cid} omitted for length; use read_code_components)")
+            lines.append(f"\n(code of {screen_for_prompt(cid)} omitted for length; use read_code_components)")
             continue
         code = _clip(code, budget)
         budget -= len(code)
         shown += 1
         lines.append(
-            f'\n<CODE id="{cid}">\n```{_fence_language(node.relative_path)}\n{code}\n```\n</CODE>'
+            f'\n<CODE id="{screen_for_prompt(cid)}">\n```{_fence_language(node.relative_path)}\n{code}\n```\n</CODE>'
         )
     if shown == 0:
         lines.append("\n(no changed component code inlined; use read_code_components as needed)")
@@ -367,7 +369,7 @@ def format_update_user_prompt(
             tree, leaf_name, page_paths if any("/" in p for p in page_paths.values()) else None
         ),
         leaf_components=render_leaf_components(component_ids, graph, changed),
-        leaf_page_path=page_paths.get(leaf_name, f"{leaf_name}.md"),
+        leaf_page_path=screen_for_prompt(page_paths.get(leaf_name, f"{leaf_name}.md")),
         leaf_page=(
             leaf_page_text if leaf_page_text is not None else "(page does not exist / was removed)"
         ),
@@ -388,8 +390,9 @@ def format_routing_prompt(
         code = _clip(node.source_code or "", max_code_chars)
         nb = neighbours.get(cid) or []
         blocks.append(
-            f'<ORPHAN id="{cid}" type="{node.component_type}" file="{node.relative_path}">\n'
-            f"neighbour modules in the code graph: {nb if nb else 'none'}\n"
+            f'<ORPHAN id="{screen_for_prompt(cid)}" type="{node.component_type}" '
+            f'file="{screen_for_prompt(node.relative_path)}">\n'
+            f"neighbour modules in the code graph: {screen_for_prompt(str(nb)) if nb else 'none'}\n"
             f"```{_fence_language(node.relative_path)}\n{code}\n```\n</ORPHAN>"
         )
     template = ROUTING_USER_PROMPT if allow_create else OWNERSHIP_ROUTING_USER_PROMPT
@@ -414,4 +417,7 @@ def format_stale_prompt(
             )
         else:
             lines.append(f"- {json.dumps(it)}")
-    return STALE_FIX_USER_PROMPT.format(page_path=page_path or f"{page}.md", items="\n".join(lines))
+    return STALE_FIX_USER_PROMPT.format(
+        page_path=screen_for_prompt(page_path or f"{page}.md"),
+        items=screen_for_prompt("\n".join(lines)),
+    )
