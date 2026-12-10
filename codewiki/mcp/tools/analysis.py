@@ -350,6 +350,16 @@ def handle_analyze_repo(
         config.agent_instructions = agent_instructions
 
     from codewiki.src.be.dependency_analyzer import DependencyGraphBuilder
+    from codewiki.mcp.tools.repository_screening import (
+        RepositoryScreeningError,
+        screen_repository,
+    )
+
+    # Screen the whole repository (incl. .env/.txt) before any graph generation.
+    try:
+        screening_report = screen_repository(repo_path, output_dir)
+    except RepositoryScreeningError as exc:
+        return json.dumps({"error": str(exc)})
 
     builder = DependencyGraphBuilder(config)
     components, leaf_nodes = builder.build_dependency_graph()
@@ -385,6 +395,7 @@ def handle_analyze_repo(
             }
         )
     workspace.write_json("component_index.json", component_index)
+    workspace.write_json("repository_screening.json", screening_report)
 
     # 2. Full leaf nodes list
     workspace.write_json("leaf_nodes.json", leaf_nodes)
@@ -430,6 +441,7 @@ def handle_analyze_repo(
             "leaf_nodes": str(workspace.root / "leaf_nodes.json"),
             "languages": str(workspace.root / "languages.json"),
             "summary": str(workspace.root / "summary.json"),
+            "repository_screening": str(workspace.root / "repository_screening.json"),
         },
         "changes": changes,
         "hint": (

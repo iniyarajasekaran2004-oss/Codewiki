@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, List
 
 from codewiki.mcp.session import SessionStore
+from codewiki.src.be.prompt_screening import screen_for_prompt, screen_source_for_llm
 
 logger = logging.getLogger(__name__)
 
@@ -47,13 +48,18 @@ def handle_read_code_components(
             continue
         lang = getattr(node, "language", "")
         source = (getattr(node, "source_code", None) or "").strip()
+        # The IDE agent's LLM is outside llm_guard, so screen right before writing.
+        source = screen_source_for_llm(source)
         file_path = workspace.write_component_source(cid, source, lang)
-        written_files[file_path.name] = cid
+        key = screen_for_prompt(file_path.name)
+        while key in written_files:
+            key += "#"
+        written_files[key] = screen_for_prompt(cid)
 
     result = {
         "written": len(written_files),
         "not_found_count": len(not_found),
-        "not_found": not_found,
+        "not_found": [screen_for_prompt(c) for c in not_found],
         "source_dir": str(workspace.root / "sources"),
         "files": written_files,
     }

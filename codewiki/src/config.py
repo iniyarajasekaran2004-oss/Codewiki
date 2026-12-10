@@ -7,7 +7,30 @@ from dotenv import load_dotenv
 
 from codewiki.src.language import format_language_directive, normalize_language
 
-load_dotenv()
+# Set only by the organization administrator in the real process environment; a
+# .env file (which may live in or near a target repository) must never supply it.
+ADMIN_ONLY_ENV_VARS = (
+    "CODEWIKI_SENSITIVITY_POLICY",
+    "CODEWIKI_GITLEAKS_PATH",
+    "CODEWIKI_ALLOW_REMOTE_MERMAID_VALIDATION",
+    "MERMAID_INK_SERVER",
+)
+
+
+def load_dotenv_safely(**kwargs: Any) -> bool:
+    """load_dotenv() that cannot set or alter administrator-only variables."""
+    preserved = {name: os.environ.get(name) for name in ADMIN_ONLY_ENV_VARS}
+    try:
+        return load_dotenv(**kwargs)
+    finally:
+        for name, value in preserved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
+load_dotenv_safely()
 
 # Constants
 OUTPUT_BASE_DIR = "output"
@@ -139,6 +162,11 @@ class Config:
     layout: str = DEFAULT_LAYOUT
     # Persist each successful LLM clustering batch under docs/temp for resume after failures.
     cluster_batch_cache: bool = True
+    # Organization-level sensitivity policy (JSON/YAML). Administrator-controlled via the
+    # CODEWIKI_SENSITIVITY_POLICY environment variable; intentionally no CLI/user override.
+    sensitivity_policy_path: str | None = field(
+        default_factory=lambda: os.getenv("CODEWIKI_SENSITIVITY_POLICY") or None
+    )
 
     def __post_init__(self):
         validate_min_module_tokens(self.min_token_per_module)

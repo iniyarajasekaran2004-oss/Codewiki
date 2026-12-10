@@ -44,6 +44,7 @@ from codewiki.src.be.module_scope import (
     get_module_token_count,
     validate_module_file_coverage,
 )
+from codewiki.src.be.prompt_screening import screen_for_prompt
 from codewiki.src.be.prompt_template import (
     MODULE_OVERVIEW_PROMPT,
     REPO_OVERVIEW_ARTIFACT_ADDENDUM,
@@ -406,17 +407,19 @@ class DocumentationGenerator:
         # Create repo structure with 1-depth children doc paths and target indicator
         repo_structure = self.build_overview_structure(module_tree, module_path, working_dir)
 
+        prompt_module_name = screen_for_prompt(module_name)
+        prompt_structure = screen_for_prompt(json.dumps(repo_structure, indent=2))
         prompt = (
             MODULE_OVERVIEW_PROMPT.format(
-                module_name=module_name, repo_structure=json.dumps(repo_structure, indent=2)
+                module_name=prompt_module_name, repo_structure=prompt_structure
             )
             if len(module_path) >= 1
             else REPO_OVERVIEW_PROMPT.format(
-                repo_name=module_name, repo_structure=json.dumps(repo_structure, indent=2)
+                repo_name=prompt_module_name, repo_structure=prompt_structure
             )
         )
         if len(module_path) == 0 and components:
-            artifact_index = render_artifact_index(components)
+            artifact_index = screen_for_prompt(render_artifact_index(components))
             if artifact_index:
                 prompt += "\n\n" + REPO_OVERVIEW_ARTIFACT_ADDENDUM.format(
                     artifact_index=artifact_index

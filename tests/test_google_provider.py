@@ -66,7 +66,7 @@ def test_vertex_client_gets_no_api_key(clean_env, client_spy, monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-env-key")
     monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "false")
 
-    model = create_main_model(_config())
+    model = create_main_model(_config()).wrapped
 
     assert len(client_spy) == 1
     kwargs = client_spy[0]
@@ -98,7 +98,7 @@ def test_google_fallback_models_are_google_models(clean_env):
     chain = create_fallback_models(config)
 
     assert isinstance(chain, FallbackModel)
-    assert all(isinstance(m.wrapped, GoogleModel) for m in chain.models)
+    assert all(isinstance(m.wrapped.wrapped, GoogleModel) for m in chain.models)
     assert chain.models[0].model_name == "gemini-3.8-flash"
 
 

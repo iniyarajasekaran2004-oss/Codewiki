@@ -12,6 +12,7 @@ import json
 from typing import Any, Dict
 
 from codewiki.mcp.session import SessionStore
+from codewiki.src.be.prompt_screening import screen_json_strings
 from codewiki.src.be.prompt_template import (
     USER_PROMPT,
     REPO_OVERVIEW_PROMPT,
@@ -85,6 +86,10 @@ def handle_get_prompt(
     """Return a prompt template, optionally with variables filled in."""
     prompt_type = arguments["prompt_type"]
     variables = arguments.get("variables", {})
+    if not isinstance(variables, dict):
+        variables = {}
+    # The IDE agent's LLM is outside llm_guard, so caller-supplied values are screened here.
+    variables = screen_json_strings(variables)
 
     if prompt_type not in _PROMPT_CATALOG:
         available = list(_PROMPT_CATALOG.keys())

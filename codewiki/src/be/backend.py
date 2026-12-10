@@ -315,9 +315,27 @@ class LLMBackend(abc.ABC):
         raise NotImplementedError(f"{type(self).__name__} does not support update agents")
 
 
+class SubscriptionBackendDisabledError(RuntimeError):
+    """Raised when a CLI-subscription backend is requested but is disabled by policy."""
+
+
+def ensure_subscription_backend_allowed(provider: str) -> None:
+    """Refuse claude-code / codex: their native file-reading tools bypass the Sensitivity Engine.
+
+    There is deliberately no switch to override this; it is checked before any CLI is launched.
+    """
+    if is_caw_provider(provider):
+        raise SubscriptionBackendDisabledError(
+            f"The '{provider}' subscription backend is disabled for security enforcement: "
+            "its native file-reading tools cannot be covered by mandatory Sensitivity Engine "
+            "screening. Use an API-based provider instead."
+        )
+
+
 def get_backend(config) -> "LLMBackend":
     """Return the backend instance matching ``config.provider``."""
     provider = getattr(config, "provider", "openai-compatible")
+    ensure_subscription_backend_allowed(provider)
     if is_caw_provider(provider):
         from codewiki.src.be.caw_backend import CawBackend
 

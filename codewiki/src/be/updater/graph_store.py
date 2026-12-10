@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 import logging
 import os
-import shutil
 
 from codewiki.src.be.dependency_analyzer.models.core import Node
+from codewiki.src.be.dependency_analyzer.utils.ingestion_gate import IngestionGate
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,13 @@ def snapshot_old_graph(dependency_graph_dir: str, repo_path: str) -> str | None:
     if src is None or not os.path.exists(src):
         return None
     dst = prev_graph_path(dependency_graph_dir, repo_path)
-    shutil.copyfile(src, dst)
+    # Rewritten through the gate rather than copied, so graphs saved before screening
+    # existed never survive as a raw snapshot.
+    with open(src, encoding="utf-8") as f:
+        raw = json.load(f)
+    IngestionGate.default().screen_records(raw)
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump(raw, f, indent=2, ensure_ascii=False)
     logger.info("Saved previous dependency graph to %s", dst)
     return dst
 
@@ -118,6 +124,7 @@ def load_graph(path: str) -> dict[str, Node]:
         data["depends_on"] = set(deps)
         data.setdefault("id", cid)
         graph[cid] = Node(**data)
+    IngestionGate.default().screen_components(graph)
     return graph
 
 
@@ -129,6 +136,7 @@ def save_graph(graph: dict[str, Node], path: str) -> None:
         if isinstance(d.get("depends_on"), set):
             d["depends_on"] = sorted(d["depends_on"])
         result[cid] = d
+    IngestionGate.default().screen_records(result)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)

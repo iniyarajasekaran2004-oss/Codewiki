@@ -172,12 +172,13 @@ _PYTHONMONKEY_BROKEN = sys.version_info >= (3, 12)
 
 # mermaid-py validates diagrams by sending them to a remote rendering service
 # (https://mermaid.ink by default, overridable via the MERMAID_INK_SERVER env
-# var understood by mermaid-py itself) rather than spawning a local Node.js
-# subprocess. Note that this sends diagram content to that third-party service.
-# It can still hang or fail when the service is unreachable (no network egress,
-# DNS/firewall issues, or an outage). Enabled by default; set MERMAID_VALIDATE=0
-# to disable.
-_MERMAID_PY_BROKEN = os.environ.get("MERMAID_VALIDATE", "1") == "0"
+# var understood by mermaid-py itself). That transmits generated content to a
+# third party, so it is OFF by default and can only be enabled by the administrator
+# through the process environment (CODEWIKI_ALLOW_REMOTE_MERMAID_VALIDATION=1);
+# there is no CLI/config option. Local parsing (PythonMonkey) is unaffected.
+_REMOTE_MERMAID_ENABLED = os.environ.get("CODEWIKI_ALLOW_REMOTE_MERMAID_VALIDATION") == "1"
+# Latched when the remote service times out.
+_MERMAID_PY_BROKEN = False
 _MERMAID_PY_PROBED = True  # Skip probing — rely on env var
 
 
@@ -305,6 +306,8 @@ async def _validate_diagram(diagram_content: str) -> DiagramResult:
             return DiagramResult("valid")
         if is_parse_error(core_error):
             return DiagramResult("invalid", core_error)
+    if not _REMOTE_MERMAID_ENABLED:
+        return DiagramResult("unavailable", "remote validation is disabled by policy")
     if _MERMAID_PY_BROKEN:
         return DiagramResult("unavailable", "remote validation disabled or previously timed out")
     try:

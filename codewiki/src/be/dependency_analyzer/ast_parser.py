@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from codewiki.src.be.dependency_analyzer.analysis.analysis_service import AnalysisService
 from codewiki.src.be.dependency_analyzer.models.core import Node
+from codewiki.src.be.dependency_analyzer.utils.ingestion_gate import IngestionGate
 from codewiki.src.be.dependency_analyzer.utils.security import safe_open_text
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -25,6 +26,7 @@ class DependencyParser:
         exclude_patterns: list[str] | None = None,
         use_gitignore: bool = True,
         artifact_options: "ArtifactOptions | None" = None,
+        sensitivity_config=None,
     ):
         """
         Initialize the dependency parser.
@@ -39,6 +41,7 @@ class DependencyParser:
                 (``analyzers/artifact.py``). ``None`` keeps the code-only graph.
         """
         self.artifact_options = artifact_options
+        self.sensitivity_config = sensitivity_config
         self.artifact_index: dict | None = None
         self.repo_path = os.path.abspath(repo_path)
         self.components: dict[str, Node] = {}
@@ -66,12 +69,17 @@ class DependencyParser:
         )
 
         call_graph_result = self.analysis_service._analyze_call_graph(
-            structure_result["file_tree"], self.repo_path, artifact_options=self.artifact_options
+            structure_result["file_tree"],
+            self.repo_path,
+            artifact_options=self.artifact_options,
+            sensitivity_config=self.sensitivity_config,
         )
         self.artifact_index = call_graph_result.get("artifact_index")
 
         self._build_components_from_analysis(call_graph_result)
         self._retain_symbol_free_files(call_graph_result.get("source_files", []))
+        # File nodes retained above are read after the call-graph gate, so screen all nodes.
+        IngestionGate.default(self.sensitivity_config).screen_components(self.components)
 
         logger.debug(f"Found {len(self.components)} components across {len(self.modules)} modules")
         return self.components
@@ -141,6 +149,8 @@ class DependencyParser:
                 display_name=func_dict.get("display_name", ""),
                 component_id=component_id,
                 artifact_class=func_dict.get("artifact_class"),
+                sensitivity_decision=func_dict.get("sensitivity_decision"),
+                sensitivity_category=func_dict.get("sensitivity_category"),
                 language=func_dict.get("language"),
             )
 
@@ -240,6 +250,7 @@ class DependencyParser:
         return path.replace(os.path.sep, ".")
 
     def save_dependency_graph(self, output_path: str):
+        IngestionGate.default(self.sensitivity_config).screen_components(self.components)
         result = {}
         for component_id, component in self.components.items():
             component_dict = component.model_dump()

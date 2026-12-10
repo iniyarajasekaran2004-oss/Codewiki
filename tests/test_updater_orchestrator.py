@@ -460,3 +460,30 @@ def test_incremental_tree_save_failure_retains_checkpoints(tmp_path, monkeypatch
         _run(docs, config, prev, BatchedReclusterBackend(), opts)
     assert Path(clustering_batch_cache_path(str(docs))).exists()
     assert ClusterBatchCache(str(docs)).scope_entry_count("core") >= 2
+
+
+def test_new_graph_is_screened_before_diff(tmp_path, monkeypatch):
+    from codewiki.src.be.dependency_analyzer.utils import ingestion_gate as ig
+
+    ig.reset_gate_cache()
+    docs, config, prev = _setup(tmp_path)
+    new_graph = graph_r1()
+    asyncio.run(
+        IncrementalUpdater(config, FakeBackend(), _generator(config, FakeBackend()), UpdateOptions()).run(
+            prev, new_graph, sorted(new_graph), {}
+        )
+    )
+    assert all(n.sensitivity_decision is not None for n in new_graph.values())
+
+    def boom(config=None):
+        raise RuntimeError("engine unavailable")
+
+    ig.reset_gate_cache()
+    monkeypatch.setattr(ig, "get_default_sensitivity_engine", boom)
+    with pytest.raises(RuntimeError):
+        asyncio.run(
+            IncrementalUpdater(config, FakeBackend(), _generator(config, FakeBackend()), UpdateOptions()).run(
+                prev, graph_r1(), [], {}
+            )
+        )
+    ig.reset_gate_cache()

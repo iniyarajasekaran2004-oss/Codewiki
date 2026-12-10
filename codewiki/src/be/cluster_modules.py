@@ -23,6 +23,7 @@ from codewiki.src.be.module_scope import (
     nearest_module,
     validate_module_file_coverage,
 )
+from codewiki.src.be.prompt_screening import screen_for_prompt
 from codewiki.src.be.prompt_template import format_cluster_prompt, format_super_group_prompt
 from codewiki.src.be.utils import count_tokens
 from codewiki.src.config import (
@@ -52,7 +53,7 @@ def format_potential_core_components(
         if leaf_node in components:
             valid_leaf_nodes.append(leaf_node)
         else:
-            logger.warning(f"Skipping invalid leaf node '{leaf_node}' - not found in components")
+            logger.warning("Skipping invalid leaf node '%s' - not found in components", screen_for_prompt(leaf_node))
 
     # group leaf nodes by file
     leaf_nodes_by_file = defaultdict(list)
@@ -115,7 +116,7 @@ def partition_leaf_nodes_by_structure(
         if leaf_node in components:
             valid.append(leaf_node)
         else:
-            logger.warning(f"Skipping invalid leaf node '{leaf_node}' - not found in components")
+            logger.warning("Skipping invalid leaf node '%s' - not found in components", screen_for_prompt(leaf_node))
     valid.sort(key=lambda node: (components[node].relative_path, node))
     if not valid or fits(valid):
         return [valid]

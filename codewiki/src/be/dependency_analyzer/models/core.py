@@ -44,6 +44,11 @@ class Node(BaseModel):
     # classes in analyzers/artifact.py CLASS_PRIORITY (build, ci, container, ...).
     artifact_class: str | None = None
 
+    # Ingestion screening record (ALLOW / REDACT / BLOCK) and classification only.
+    sensitivity_decision: str | None = None
+
+    sensitivity_category: str | None = None
+
     def get_display_name(self) -> str:
         return self.display_name or self.name
 

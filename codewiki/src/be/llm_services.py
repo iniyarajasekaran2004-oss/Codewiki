@@ -27,6 +27,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from openai import OpenAI, BadRequestError
 
 from codewiki.src.be.backend import is_google_provider
+from codewiki.src.be.llm_guard import guard_model, guarded_call
 from codewiki.src.config import Config
 
 logger = logging.getLogger(__name__)
@@ -241,14 +242,14 @@ def create_main_model(config: Config) -> Model:
     if is_google_provider(getattr(config, "provider", "")):
         from codewiki.src.be.google_provider import create_google_model
 
-        return create_google_model(config, config.main_model)
-    return CachingOpenAIModel(
+        return guard_model(create_google_model(config, config.main_model), config)
+    return guard_model(CachingOpenAIModel(
         model_name=config.main_model,
         prompt_caching=config.prompt_caching,
         cache_registry_key=config.llm_base_url or "",
         provider=OpenAIProvider(base_url=config.llm_base_url, api_key=config.llm_api_key),
         settings=_build_model_settings(config, config.main_model),
-    )
+    ), config)
 
 
 def create_fallback_model(config: Config) -> Model:
@@ -256,14 +257,14 @@ def create_fallback_model(config: Config) -> Model:
     if is_google_provider(getattr(config, "provider", "")):
         from codewiki.src.be.google_provider import create_google_model
 
-        return create_google_model(config, config.fallback_model)
-    return CachingOpenAIModel(
+        return guard_model(create_google_model(config, config.fallback_model), config)
+    return guard_model(CachingOpenAIModel(
         model_name=config.fallback_model,
         prompt_caching=config.prompt_caching,
         cache_registry_key=config.llm_base_url or "",
         provider=OpenAIProvider(base_url=config.llm_base_url, api_key=config.llm_api_key),
         settings=_build_model_settings(config, config.fallback_model),
-    )
+    ), config)
 
 
 def create_fallback_models(config: Config) -> FallbackModel:
@@ -339,6 +340,7 @@ def _messages(prompt: str, system_prompt: str | None) -> list[dict[str, str]]:
     return messages
 
 
+@guarded_call
 def call_llm(
     prompt: str, config: Config, model: str = None, system_prompt: str | None = None
 ) -> Optional[str]:
@@ -428,6 +430,7 @@ def _is_unsupported_token_param_error(err: BadRequestError, param: str) -> bool:
     return "unsupported parameter" in msg and param in msg
 
 
+@guarded_call
 def _call_llm_via_litellm(
     prompt: str, config: Config, model: str, system_prompt: str | None = None
 ) -> Optional[str]:
@@ -457,6 +460,7 @@ def _call_llm_via_litellm(
     return _extract_content(response, model)
 
 
+@guarded_call
 def _call_llm_via_azure(
     prompt: str, config: Config, model: str, system_prompt: str | None = None
 ) -> Optional[str]:
