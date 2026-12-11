@@ -192,6 +192,7 @@ class IngestionGate:
         for record in items:
             if not isinstance(record, MutableMapping):
                 continue
+            self._count(summary, self.screen_record(record))
             decision = self.screen_record(record)
             self._log_item(record, decision, record.get("sensitivity_category"))
             self._count(summary, decision)
@@ -222,24 +223,8 @@ class IngestionGate:
     def screen_components(self, components: dict[str, Any]) -> GateSummary:
         summary = GateSummary()
         for node in components.values():
-            decision = self.screen_node(node)
-            self._log_item(node, decision, getattr(node, "sensitivity_category", None))
-            self._count(summary, decision)
         self._log(summary)
         return summary
-
-    @staticmethod
-    def _log_item(item: Any, decision: str, category: str | None) -> None:
-        identifier = None
-        for field in ("relative_path", "file_path", "path", "name", "qualified_name"):
-            value = item.get(field) if isinstance(item, MutableMapping) else getattr(item, field, None)
-            if isinstance(value, str) and value:
-                identifier = re.sub(r"[^\w:./\-]", "_", value)[:200]
-                break
-        logger.warning(
-            "Sensitivity screening: item=%s decision=%s category=%s",
-            identifier or "unknown", decision, _clean_category(category) or "none",
-        )
 
     @staticmethod
     def _count(summary: GateSummary, decision: str) -> None:
